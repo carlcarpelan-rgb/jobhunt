@@ -12,10 +12,12 @@ import {
   MEETING_FORMATS,
   ORIGINS,
   detectFormat,
+  stageIndex,
 } from "@/lib/options";
 import type { CoverLetter, EventType, Job, Meeting, MeetingFormat } from "@/lib/types";
 import { OptionSelect, StageIndicator, StageSelect, TagPicker, fmtDate, fmtDateTime } from "@/components/ui";
 import { ContactPicker } from "@/components/ContactPicker";
+import { OriginField } from "@/components/OriginField";
 
 function JobPageInner() {
   const { id } = useParams<{ id: string }>();
@@ -76,6 +78,7 @@ function JobPageInner() {
 
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <div className="space-y-5">
+          <ApplyBar job={job} />
           <Premises job={job} set={set} />
           <Meetings job={job} />
           <Log job={job} />
@@ -144,25 +147,60 @@ function Premises({ job, set }: { job: Job; set: SetFn }) {
           <b>Obs:</b> det var inte du som sökte det här jobbet först. {ORIGINS[job.origin!]}.
         </p>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="label">Ursprung</label>
-          <OptionSelect options={ORIGINS} value={job.origin} onChange={(v) => set({ origin: v })} />
-        </div>
-        <div>
+      <div className="space-y-3">
+        <OriginField origin={job.origin} note={job.originNote} onChange={(origin, originNote) => set({ origin, originNote })} />
+        <div className="max-w-xs">
           <label className="label">Kanal</label>
           <OptionSelect options={CHANNELS} value={job.channel} onChange={(v) => set({ channel: v })} />
         </div>
-        <div className="sm:col-span-2">
-          <label className="label">Bakgrund (kort)</label>
-          <input
-            className="input"
-            placeholder="t.ex. Anna på Academic Work hörde av sig 3/12 och tyckte mitt CV passade"
-            value={job.originNote}
-            onChange={(e) => set({ originNote: e.target.value })}
-          />
-        </div>
       </div>
+    </section>
+  );
+}
+
+/** Steg 1 i flödet: sök jobbet direkt från appen. */
+function ApplyBar({ job }: { job: Job }) {
+  const { setStage, addEvent } = useStore();
+  const [opened, setOpened] = useState(false);
+  if (job.stage !== "intresserad") return null;
+  const markApplied = () => {
+    addEvent({ jobId: job.id, date: today(), type: "ansokan", contactIds: [], note: "Skickade in ansökan" });
+    setStage(job.id, "sokt");
+  };
+  return (
+    <section className="card flex flex-wrap items-center justify-between gap-3 border-sky-300 bg-sky-50 p-4">
+      {!opened ? (
+        <>
+          <div className="text-sm">
+            <b>Redo att söka?</b>{" "}
+            {job.deadline ? `Sista dag ${fmtDate(job.deadline)}.` : ""} Välj CV-version och skriv eventuellt brev nedan, och sök sedan.
+          </div>
+          <div className="flex gap-2">
+            {job.adUrl && (
+              <a href={job.adUrl} target="_blank" rel="noreferrer" className="btn-primary" onClick={() => setOpened(true)}>
+                Sök jobbet ↗
+              </a>
+            )}
+            <button className="btn" onClick={markApplied}>
+              Jag har redan sökt
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="text-sm">
+            <b>Skickade du in ansökan?</b> Då flyttar jag jobbet till Sökt.
+          </div>
+          <div className="flex gap-2">
+            <button className="btn-primary" onClick={markApplied}>
+              Ja, ansökan skickad
+            </button>
+            <button className="btn" onClick={() => setOpened(false)}>
+              Inte än
+            </button>
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -286,7 +324,7 @@ function Contacts({ job, set }: { job: Job; set: SetFn }) {
 }
 
 function Meetings({ job }: { job: Job }) {
-  const { meetingsFor, upsert, contact } = useStore();
+  const { meetingsFor, upsert, contact, setStage } = useStore();
   const [adding, setAdding] = useState(false);
   const [start, setStart] = useState("");
   const [link, setLink] = useState("");
@@ -308,6 +346,8 @@ function Meetings({ job }: { job: Job }) {
       completed: false,
     };
     upsert("meetings", m);
+    // Ett bokat möte betyder att processen är igång.
+    if (stageIndex(job.stage) < stageIndex("intervju") && job.stage !== "avslutad") setStage(job.id, "intervju");
     setAdding(false);
     setStart("");
     setLink("");

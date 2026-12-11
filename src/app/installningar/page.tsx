@@ -4,12 +4,14 @@ import { useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { sampleData } from "@/lib/sample";
 import { TagChip } from "@/components/ui";
+import { useAiStatus } from "@/lib/ai-client";
 import type { Tag } from "@/lib/types";
 
 const KIND_LABEL: Record<Tag["kind"], string> = { bransch: "Bransch", roll: "Rolltyp", ovrigt: "Övrigt" };
 
 export default function SettingsPage() {
-  const { data, replaceAll, upsert, remove, loaded } = useStore();
+  const { data, replaceAll, upsert, remove, loaded, setProfile } = useStore();
+  const ai = useAiStatus();
   const file = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState("");
   if (!loaded) return null;
@@ -41,6 +43,31 @@ export default function SettingsPage() {
       <h1 className="text-xl font-semibold">Inställningar</h1>
 
       <section className="card space-y-3 p-5">
+        <h2 className="font-semibold">AI-funktioner</h2>
+        {ai === null ? (
+          <p className="text-sm text-zinc-500">Kontrollerar…</p>
+        ) : ai.ai ? (
+          <p className="text-sm text-emerald-700">På. Annonser och CV läses automatiskt.</p>
+        ) : (
+          <p className="text-sm text-zinc-600">
+            Av. Lägg till miljövariabeln <code>ANTHROPIC_API_KEY</code> i Vercel (Settings → Environment Variables) och gör en ny deploy.
+          </p>
+        )}
+        {ai?.accessKeyRequired && (
+          <div>
+            <label className="label">Åtkomstnyckel</label>
+            <input
+              className="input max-w-sm"
+              type="password"
+              placeholder="Samma värde som JOBHUNT_ACCESS_KEY i Vercel"
+              value={data.profile.accessKey}
+              onChange={(e) => setProfile({ accessKey: e.target.value })}
+            />
+          </div>
+        )}
+      </section>
+
+      <section className="card space-y-3 p-5">
         <h2 className="font-semibold">Din data</h2>
         <p className="text-sm text-zinc-600">
           I den här första versionen sparas allt i din webbläsare på den här datorn. Exportera en säkerhetskopia då och då. Inloggning och
@@ -64,7 +91,7 @@ export default function SettingsPage() {
             className="btn"
             onClick={() => {
               if (data.jobs.length && !confirm("Ersätta din data med exempeldata?")) return;
-              replaceAll(sampleData());
+              replaceAll({ ...sampleData(), profile: data.profile });
               setMsg("Exempeldata laddad.");
             }}
           >
@@ -74,7 +101,7 @@ export default function SettingsPage() {
             className="btn text-rose-700"
             onClick={() => {
               if (confirm("Radera ALL data? Det går inte att ångra.")) {
-                replaceAll({ ...data, jobs: [], companies: [], contacts: [], tags: [], events: [], meetings: [], cvVersions: [], coverLetters: [] });
+                replaceAll({ ...data, profile: { ...data.profile, onboarded: false }, jobs: [], companies: [], contacts: [], tags: [], events: [], meetings: [], cvVersions: [], coverLetters: [] });
                 setMsg("All data raderad.");
               }
             }}

@@ -16,12 +16,7 @@ export type StageKey =
 
 export type CloseReason = "avslag" | "drog_mig_ur" | "tackade_nej" | "anstalld";
 
-export type Channel =
-  | "linkedin_easy_apply"
-  | "rekryteringssajt"
-  | "annan_jobbsajt"
-  | "foretagets_hemsida"
-  | "direktkontakt";
+export type Channel = "linkedin" | "jobbsajt" | "foretaget" | "rekryterare";
 
 export type Origin =
   | "jag_sokte"
@@ -147,8 +142,20 @@ export interface CoverLetter {
   updatedAt: string;
 }
 
+export interface Profile {
+  name: string;
+  preferredName: string;
+  pronouns: string;
+  location: string;
+  headline: string;
+  targetTagIds: ID[];
+  onboarded: boolean;
+  accessKey: string; // matchar JOBHUNT_ACCESS_KEY i Vercel, om satt
+}
+
 export interface AppData {
-  version: 1;
+  version: 2;
+  profile: Profile;
   jobs: Job[];
   companies: Company[];
   contacts: Contact[];

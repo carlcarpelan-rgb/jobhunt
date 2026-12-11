@@ -15,10 +15,12 @@ import type {
   Job,
   JobEvent,
   Meeting,
+  Profile,
   StageKey,
   Tag,
 } from "./types";
-import { TAG_COLORS, stageLabel } from "./options";
+import { TAG_COLORS, stageIndex, stageLabel } from "./options";
+import type { Channel } from "./types";
 
 const STORAGE_KEY = "jobhunt:v1";
 
@@ -32,8 +34,20 @@ export const today = () => new Date().toISOString().slice(0, 10);
 export const addDays = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
 const now = () => new Date().toISOString();
 
+export const emptyProfile = (): Profile => ({
+  name: "",
+  preferredName: "",
+  pronouns: "",
+  location: "",
+  headline: "",
+  targetTagIds: [],
+  onboarded: false,
+  accessKey: "",
+});
+
 export const emptyData = (): AppData => ({
-  version: 1,
+  version: 2,
+  profile: emptyProfile(),
   jobs: [],
   companies: [],
   contacts: [],
@@ -76,7 +90,7 @@ export function newJob(partial: Partial<Job> = {}): Job {
   };
 }
 
-type Collection = Exclude<keyof AppData, "version">;
+type Collection = Exclude<keyof AppData, "version" | "profile">;
 type ItemOf<C extends Collection> = AppData[C][number];
 
 interface StoreApi {
@@ -90,6 +104,7 @@ interface StoreApi {
   ensureTag: (name: string, kind: Tag["kind"]) => Tag;
   ensureCompany: (name: string) => Company | null;
   replaceAll: (d: AppData) => void;
+  setProfile: (p: Partial<Profile>) => void;
   // uppslag
   job: (id: ID) => Job | undefined;
   company: (id: ID | null) => Company | undefined;
@@ -102,6 +117,23 @@ interface StoreApi {
   lastActivity: (jobId: ID) => string;
 }
 
+const OLD_CHANNELS: Record<string, Channel> = {
+  linkedin_easy_apply: "linkedin",
+  rekryteringssajt: "foretaget",
+  foretagets_hemsida: "foretaget",
+  annan_jobbsajt: "jobbsajt",
+  direktkontakt: "rekryterare",
+};
+
+/** Uppgraderar sparad data från äldre versioner. */
+function migrate(raw: Partial<AppData> & { version?: number }): AppData {
+  const d: AppData = { ...emptyData(), ...raw, version: 2 } as AppData;
+  // Den som redan har data från v1 behöver inte onboardas från noll, men profilen är tom.
+  d.profile = { ...emptyProfile(), ...(raw.profile ?? {}) };
+  d.jobs = d.jobs.map((j) => ({ ...j, channel: j.channel ? (OLD_CHANNELS[j.channel] ?? j.channel) : null }));
+  return d;
+}
+
 const Ctx = createContext<StoreApi | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
@@ -112,7 +144,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (raw) setData({ ...emptyData(), ...JSON.parse(raw) });
+      if (raw) setData(migrate(JSON.parse(raw)));
     } catch {
       /* trasig data: börja om tomt */
     }
@@ -174,8 +206,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  /**
+   * Loggar en händelse och flyttar jobbet framåt automatiskt när händelsen säger något om läget:
+   * avslag avslutar, erbjudande ger Erbjudande, samtal ger Första kontakt, intervju ger Intervju.
+   * Flyttar aldrig bakåt.
+   */
   const addEvent = useCallback((e: Omit<JobEvent, "id">) => {
-    setData((d) => ({ ...d, events: [...d.events, { ...e, id: uid() }] }));
+    setData((d) => {
+      const events = [...d.events, { ...e, id: uid() }];
+      const job = d.jobs.find((j) => j.id === e.jobId);
+      if (!job || job.stage === "avslutad") return { ...d, events };
+      const target: Partial<Record<JobEvent["type"], StageKey>> = {
+        ansokan: "sokt",
+        samtal: "forsta_kontakt",
+        intervju: "intervju",
+        erbjudande: "erbjudande",
+        avslag: "avslutad",
+      };
+      const to = target[e.type];
+      if (!to || (to !== "avslutad" && stageIndex(to) <= stageIndex(job.stage))) return { ...d, events };
+      const patch: Partial<Job> = { stage: to, updatedAt: now() };
+      if (to === "avslutad") patch.closeReason = "avslag";
+      if (to === "sokt" && !job.appliedDate) patch.appliedDate = e.date;
+      if (to === "intervju" && !job.interviewRound) patch.interviewRound = 1;
+      events.push({
+        id: uid(),
+        jobId: job.id,
+        date: e.date,
+        type: "statusbyte",
+        contactIds: [],
+        note: `${stageLabel(job.stage)} → ${stageLabel(to)} (automatiskt)`,
+      });
+      return { ...d, events, jobs: d.jobs.map((j) => (j.id === job.id ? { ...j, ...patch } : j)) };
+    });
   }, []);
 
   const ensureTag = useCallback(
@@ -219,7 +282,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       addEvent,
       ensureTag,
       ensureCompany,
-      replaceAll: (d) => setData({ ...emptyData(), ...d }),
+      replaceAll: (d) => setData(migrate(d)),
+      setProfile: (p) => setData((d) => ({ ...d, profile: { ...d.profile, ...p } })),
       job: (id) => byId(data.jobs, id),
       company: (id) => byId(data.companies, id),
       contact: (id) => byId(data.contacts, id),

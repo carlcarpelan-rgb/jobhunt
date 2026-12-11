@@ -35,18 +35,17 @@ export const CLOSE_REASONS: Record<CloseReason, string> = {
 };
 
 export const CHANNELS: Record<Channel, string> = {
-  linkedin_easy_apply: "LinkedIn Easy Apply",
-  rekryteringssajt: "Företagets rekryteringssajt",
-  annan_jobbsajt: "Annan jobbsajt",
-  foretagets_hemsida: "Företagets hemsida",
-  direktkontakt: "Direktkontakt",
+  linkedin: "LinkedIn",
+  jobbsajt: "Annan jobbsajt",
+  foretaget: "Företagets egen sida",
+  rekryterare: "Via rekryterare",
 };
 
 export const ORIGINS: Record<Origin, string> = {
   jag_sokte: "Jag sökte själv",
-  intern_rekryterare: "Intern rekryterare kontaktade mig",
   extern_rekryterare: "Extern rekryterare kontaktade mig",
-  tips: "Tips från kontakt",
+  intern_rekryterare: "Företagets rekryterare kontaktade mig",
+  tips: "Tips från en kontakt",
 };
 
 export const CONTACT_TYPES: Record<ContactType, string> = {
@@ -99,14 +98,8 @@ export function detectFormat(link: string): MeetingFormat | null {
 export function detectChannel(url: string): Channel | null {
   const l = url.toLowerCase();
   if (!l) return null;
-  if (l.includes("linkedin.com")) return "linkedin_easy_apply";
-  if (
-    ["teamtailor", "varbi", "reachmee", "workday", "greenhouse", "lever.co", "jobylon", "smartrecruiters"].some((d) =>
-      l.includes(d),
-    )
-  )
-    return "rekryteringssajt";
-  if (["arbetsformedlingen", "platsbanken", "indeed", "monster", "stepstone", "academicwork"].some((d) => l.includes(d)))
-    return "annan_jobbsajt";
-  return "foretagets_hemsida";
+  if (l.includes("linkedin.com")) return "linkedin";
+  if (["arbetsformedlingen", "platsbanken", "indeed", "monster", "stepstone", "academicwork", "jobbsafari", "blocket"].some((d) => l.includes(d)))
+    return "jobbsajt";
+  return "foretaget";
 }

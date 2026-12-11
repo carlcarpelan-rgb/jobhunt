@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import "./globals.css";
 import { StoreProvider } from "@/lib/store";
 import { Nav } from "@/components/Nav";
+import { OnboardingGate } from "@/components/OnboardingGate";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -20,6 +21,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <StoreProvider>
           <Suspense>
             <Nav />
+            <OnboardingGate />
           </Suspense>
           <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
         </StoreProvider>
