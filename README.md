@@ -1,36 +1,38 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# jobhunt
 
-## Getting Started
+Ett CRM för din egen jobbsökning: håll koll på varje ansökan, vem du pratat med, premisserna för varje process och vad som händer härnäst.
 
-First, run the development server:
+## Funktioner (v0.1)
+
+- **Kanban** per steg i processen, med dra-och-släpp och "Närmaste 7 dagarna" (möten, deadlines, väntade besked, jobb som legat tysta).
+- **Lista** med sortering och filter på steg, taggar, ursprung och kanal.
+- **Jobbsida** med premisser (sökte jag eller kom de till mig?), kontakter, logg, möten, inskickat material (CV-version, personligt brev, screeningsvar) och sparad annonstext.
+- **Intervjuvy** med Anslut-knapp, talpunkter att bocka av och anteckningar som sparas i loggen.
+- **Kalender** med möten, sista ansökningsdagar och väntade besked.
+- **Adressbok** med kontakttyper: intern rekryterare, intern (ej rekryterare), extern rekryterare.
+- **Mitt material**: CV-versioner med olika betoning, och personliga brev.
+- **Statistik**: ansökningar per vecka, tratt, callback- och intervjufrekvens per bransch, rolltyp, ursprung och CV-version.
+- **Arkiv** med sök och arkiv-PDF per jobb (via webbläsarens "Spara som PDF").
+- **Taggar i Notion-stil**: skriv en ny tagg så skapas den.
+
+Data sparas i webbläsarens localStorage i den här versionen. Exportera en säkerhetskopia under Inställningar.
+
+## Kom igång
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Öppna http://localhost:3000. Under **Inställningar** kan du ladda exempeldata för att prova.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Teknik
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Next.js (App Router), TypeScript, Tailwind CSS. Lagringslagret ligger i `src/lib/store.tsx` och är byggt för att kunna bytas mot en databas (t.ex. Supabase) när appen får inloggning.
 
-## Learn More
+## Planen framåt
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. ~~Spec~~
+2. ~~Första versionen~~ (den här)
+3. Import från Gmail, CV-uppladdning och AI-coach (matchning, talpunkter, daglig genomgång)
+4. Inloggning, molnlagring, automatisk mejlinläsning och delning
