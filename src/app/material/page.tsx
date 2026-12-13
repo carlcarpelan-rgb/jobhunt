@@ -98,7 +98,7 @@ export default function MaterialPage() {
                         <input className="input" value={cv.fileUrl} onChange={(e) => set({ fileUrl: e.target.value })} />
                       </div>
                       <div>
-                        <label className="label">CV-text (används av AI-coachen i nästa steg)</label>
+                        <label className="label">Innehållet i CV:t (det är den här texten AI-coachen läser)</label>
                         <textarea className="input h-64 font-mono text-xs" value={cv.content} onChange={(e) => set({ content: e.target.value })} />
                       </div>
                       {jobs.length > 0 && (
