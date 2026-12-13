@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useStore, uid } from "@/lib/store";
-import { callApi, fileToBase64, useAiStatus, type CvResult } from "@/lib/ai-client";
+import { callApi, useAiStatus, type CvResult } from "@/lib/ai-client";
+import { extractPdfText } from "@/lib/pdf";
 
 /**
  * Ladda upp eller klistra in CV. Med AI påslaget läses PDF:er och förslag på roller och branscher tas fram.
@@ -39,20 +40,18 @@ export function CvImport({
     onDone(result);
   };
 
-  const run = async (input: { pdfBase64?: string; text?: string }) => {
+  /** Sparar alltid CV-texten. Med AI på tas dessutom förslag på roller och branscher fram. */
+  const run = async (input: { text: string }) => {
     setErr("");
-    if (!ai?.ai) {
-      if (input.text) save(input.text, null);
-      else setErr("För att läsa PDF behövs AI-funktionen. Klistra in texten från ditt CV istället, eller hoppa över.");
-      return;
-    }
+    if (!ai?.ai) return save(input.text, null);
     setBusy(true);
     try {
       const r = await callApi<CvResult>("/api/cv", input, data.profile.accessKey);
       save(r.text, r);
     } catch (e) {
-      setErr((e as Error).message);
-      if (input.text) save(input.text, null);
+      // CV:t sparas ändå, bara förslagen uteblir.
+      setErr(`CV:t är sparat, men förslagen kunde inte tas fram: ${(e as Error).message}`);
+      save(input.text, null);
     } finally {
       setBusy(false);
     }
@@ -60,9 +59,20 @@ export function CvImport({
 
   const onFile = async (f: File) => {
     setFileName(f.name);
+    setErr("");
     if (f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")) {
-      if (f.size > 20_000_000) return setErr("Filen är för stor (max 20 MB).");
-      await run({ pdfBase64: await fileToBase64(f) });
+      setBusy(true);
+      let t = "";
+      try {
+        t = await extractPdfText(f);
+      } catch {
+        setBusy(false);
+        return setErr("Kunde inte öppna PDF:en. Klistra in texten istället.");
+      }
+      setBusy(false);
+      if (t.length < 100) return setErr("PDF:en verkar vara en inskannad bild utan text. Klistra in texten istället.");
+      setText(t);
+      await run({ text: t });
     } else {
       const t = await f.text();
       setText(t);
@@ -74,7 +84,7 @@ export function CvImport({
     <div className="space-y-3">
       <label className="flex cursor-pointer flex-col items-center gap-1 rounded-lg border-2 border-dashed border-zinc-300 bg-zinc-50 p-6 text-sm text-zinc-600 hover:border-zinc-400">
         <span className="font-medium">{busy ? "Läser ditt CV…" : fileName || "Välj CV-fil (PDF eller text)"}</span>
-        <span className="text-xs text-zinc-500">{ai?.ai ? "AI läser ut innehållet och föreslår roller och branscher" : "PDF kräver att AI är påslaget"}</span>
+        <span className="text-xs text-zinc-500">{ai?.ai ? "PDF eller textfil. AI föreslår sedan roller och branscher." : "PDF eller textfil"}</span>
         <input
           type="file"
           accept=".pdf,.txt,.md,application/pdf,text/plain"

@@ -16,10 +16,11 @@ const Extracted = z.object({
   contactName: z.string().describe("Kontaktperson som nämns i annonsen, annars tom"),
   contactTitle: z.string(),
   contactEmail: z.string(),
-  adText: z.string().describe("Själva annonstexten, rensad från menyer, cookies och annat brus. Behåll allt innehåll i annonsen ordagrant."),
 });
 
-export type ExtractResult = z.infer<typeof Extracted> & { source: "url" | "text" };
+export type ExtractResult = z.infer<typeof Extracted> & { source: "url" | "text"; adText: string };
+
+export const maxDuration = 60;
 
 export async function POST(req: Request) {
   const denied = checkAccess(req);
@@ -50,7 +51,7 @@ export async function POST(req: Request) {
   try {
     const res = await getClient().beta.messages.parse({
       model: MODEL,
-      max_tokens: 16000,
+      max_tokens: 4000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "low", format: betaZodOutputFormat(Extracted) },
@@ -74,7 +75,7 @@ export async function POST(req: Request) {
     });
     if (res.stop_reason === "refusal" || !res.parsed_output)
       return Response.json({ error: "Kunde inte tolka annonsen." }, { status: 422 });
-    return Response.json({ ...res.parsed_output, source } satisfies ExtractResult);
+    return Response.json({ ...res.parsed_output, source, adText: text } satisfies ExtractResult);
   } catch (err) {
     return aiError(err);
   }

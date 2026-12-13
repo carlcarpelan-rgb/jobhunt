@@ -41,7 +41,12 @@ export async function callApi<T>(path: string, body: unknown, accessKey: string)
     body: JSON.stringify(body),
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(json.error ?? "error", json.message ?? json.error ?? "Något gick fel.");
+  if (!res.ok) {
+    if (json.error) throw new ApiError(json.error, json.message ?? json.error);
+    if (res.status === 504) throw new ApiError("timeout", "AI:n tog för lång tid på sig. Försök igen.");
+    if (res.status === 413) throw new ApiError("too_large", "Det var för mycket text på en gång.");
+    throw new ApiError("error", `Något gick fel (felkod ${res.status}).`);
+  }
   return json as T;
 }
 
