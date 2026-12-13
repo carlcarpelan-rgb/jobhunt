@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { MODEL, aiEnabled, aiError, checkAccess, fetchPageText, getClient } from "@/lib/server/ai";
+import { MODEL, aiEnabled, aiError, checkAccess, fetchPageText, parseWithFallback } from "@/lib/server/ai";
 
 const Extracted = z.object({
   isJobAd: z.boolean().describe("true om texten innehåller en jobbannons"),
@@ -49,11 +49,9 @@ export async function POST(req: Request) {
 
   const today = new Date().toISOString().slice(0, 10);
   try {
-    const res = await getClient().beta.messages.parse({
+    const res = await parseWithFallback({
       model: MODEL,
       max_tokens: 4000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
       output_config: { effort: "low", format: betaZodOutputFormat(Extracted) },
       system:
         "Du läser ut strukturerad information ur jobbannonser åt en svensk jobbsökare. " +

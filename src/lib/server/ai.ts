@@ -25,13 +25,39 @@ export function checkAccess(req: Request): Response | null {
   return Response.json({ error: "Fel eller saknad åtkomstnyckel. Ange den under Inställningar." }, { status: 401 });
 }
 
+type ParseParams = Parameters<Anthropic["beta"]["messages"]["parse"]>[0];
+
+/**
+ * Anropar Claude med strukturerat svar och server-side reservmodell (fallbacks).
+ * Avvisas anropet med 400 (t.ex. om kontot inte har tillgång till reservfunktionen)
+ * görs ett nytt försök utan den.
+ */
+export async function parseWithFallback<P extends ParseParams>(params: P) {
+  const client = getClient();
+  try {
+    return await client.beta.messages.parse({
+      ...params,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+    });
+  } catch (err) {
+    if (!(err instanceof Anthropic.BadRequestError)) throw err;
+    console.warn("Försöker igen utan fallbacks:", err.message);
+    return await client.beta.messages.parse(params);
+  }
+}
+
 export function aiError(err: unknown): Response {
   if (err instanceof Anthropic.AuthenticationError)
     return Response.json({ error: "API-nyckeln fungerar inte. Kontrollera ANTHROPIC_API_KEY i Vercel." }, { status: 500 });
   if (err instanceof Anthropic.RateLimitError)
     return Response.json({ error: "För många anrop just nu, försök igen om en stund." }, { status: 429 });
-  if (err instanceof Anthropic.APIError)
-    return Response.json({ error: `AI-tjänsten svarade med fel ${err.status}.` }, { status: 502 });
+  if (err instanceof Anthropic.APIError) {
+    console.error(err);
+    // Visa API:ts egen förklaring, t.ex. "Your credit balance is too low…".
+    const detail = (err.error as { error?: { message?: string } } | undefined)?.error?.message ?? err.message;
+    return Response.json({ error: `AI-tjänsten svarade med fel ${err.status}: ${detail}` }, { status: 502 });
+  }
   console.error(err);
   return Response.json({ error: "Något gick fel." }, { status: 500 });
 }

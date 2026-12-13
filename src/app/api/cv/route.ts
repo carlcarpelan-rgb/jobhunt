@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { MODEL, aiEnabled, aiError, checkAccess, getClient } from "@/lib/server/ai";
+import { MODEL, aiEnabled, aiError, checkAccess, parseWithFallback } from "@/lib/server/ai";
 
 export const maxDuration = 60;
 
@@ -25,11 +25,9 @@ export async function POST(req: Request) {
   if (!text) return Response.json({ error: "Inget CV." }, { status: 400 });
 
   try {
-    const res = await getClient().beta.messages.parse({
+    const res = await parseWithFallback({
       model: MODEL,
       max_tokens: 4000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
       output_config: { effort: "low", format: betaZodOutputFormat(CvInfo) },
       messages: [{ role: "user", content: `Det här är mitt CV. Läs ut uppgifterna enligt schemat.\n\n<cv>\n${text.slice(0, 100000)}\n</cv>` }],
     });
