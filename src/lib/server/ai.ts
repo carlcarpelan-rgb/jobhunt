@@ -3,11 +3,14 @@ import Anthropic from "@anthropic-ai/sdk";
 
 export const MODEL = "claude-opus-5-5";
 
-export const aiEnabled = () => Boolean(process.env.ANTHROPIC_API_KEY);
+// NTHROPIC_API_KEY godtas också, eftersom variabeln råkade få det namnet i Vercel.
+const apiKey = () => process.env.ANTHROPIC_API_KEY || process.env.NTHROPIC_API_KEY;
+
+export const aiEnabled = () => Boolean(apiKey());
 
 let client: Anthropic | null = null;
 export function getClient() {
-  if (!client) client = new Anthropic();
+  if (!client) client = new Anthropic({ apiKey: apiKey() });
   return client;
 }
 
