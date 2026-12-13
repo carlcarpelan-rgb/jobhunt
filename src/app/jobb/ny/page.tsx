@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useStore, newJob, uid } from "@/lib/store";
 import { CHANNELS, detectChannel } from "@/lib/options";
@@ -74,7 +74,7 @@ export default function NewJobPage() {
         setPhase("paste");
         setErr(
           adUrl.includes("linkedin")
-            ? "LinkedIn släpper inte in appen utan inloggning. Markera annonsen på LinkedIn (Cmd+A, Cmd+C) och klistra in här."
+            ? "LinkedIn kräver inloggning, så appen kan inte läsa annonsen via länken. Använd tillägget \"Spara till jobhunt\" i webbläsaren när du står på annonsen, eller klistra in texten här."
             : "Kunde inte läsa sidan automatiskt. Klistra in annonstexten här.",
         );
       } else setErr((e as Error).message);
@@ -82,6 +82,30 @@ export default function NewJobPage() {
       setBusy(false);
     }
   };
+
+  // Annons skickad från webbläsartillägget: #import={url, title, text}
+  const imported = useRef(false);
+  useEffect(() => {
+    if (imported.current || ai === null || !store.loaded) return;
+    const m = window.location.hash.match(/^#import=(.*)$/);
+    if (!m) return;
+    imported.current = true;
+    history.replaceState(null, "", window.location.pathname);
+    try {
+      const { url, text } = JSON.parse(decodeURIComponent(m[1])) as { url: string; title: string; text: string };
+      /* eslint-disable react-hooks/set-state-in-effect */
+      setAdUrl(url);
+      setAdText(text);
+      setChannel(detectChannel(url));
+      /* eslint-enable react-hooks/set-state-in-effect */
+      if (ai.ai) extract({ url, text });
+      else setPhase("review");
+    } catch {
+      setErr("Kunde inte läsa annonsen från tillägget.");
+    }
+    // extract är en vanlig funktion i komponenten; körs bara en gång här.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ai, store.loaded]);
 
   const start = () => {
     setChannel(detectChannel(adUrl));
@@ -137,7 +161,11 @@ export default function NewJobPage() {
           : "Klistra in länken och annonstexten. Texten sparas i appen, så du har den kvar även när annonsen tas bort."}
       </p>
 
-      {phase === "link" && (
+      {phase === "link" && busy && (
+        <div className="card p-5 text-sm text-zinc-600">Läser annonsen…</div>
+      )}
+
+      {phase === "link" && !busy && (
         <div className="card space-y-3 p-5">
           <label className="label">Länk till annonsen</label>
           <div className="flex gap-2">

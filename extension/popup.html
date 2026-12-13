@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { font: 14px -apple-system, system-ui, sans-serif; width: 280px; margin: 0; padding: 14px; color: #18181b; }
+      h1 { font-size: 15px; margin: 0 0 10px; }
+      p { margin: 0 0 10px; color: #52525b; font-size: 13px; }
+      input { width: 100%; box-sizing: border-box; padding: 7px 8px; border: 1px solid #d4d4d8; border-radius: 6px; font: inherit; margin-bottom: 10px; }
+      button { width: 100%; padding: 9px; border: 0; border-radius: 6px; background: #18181b; color: white; font: inherit; font-weight: 600; cursor: pointer; }
+      button.secondary { background: none; color: #71717a; font-weight: 400; font-size: 12px; padding: 6px; margin-top: 6px; }
+      .err { color: #be123c; }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <section id="setup" hidden>
+      <h1>Koppla till din jobhunt</h1>
+      <p>Klistra in adressen till din app, t.ex. https://jobhunt-xyz.vercel.app</p>
+      <input id="appUrl" placeholder="https://…" />
+      <button id="saveUrl">Spara</button>
+    </section>
+    <section id="main" hidden>
+      <h1>Spara till jobhunt</h1>
+      <p id="info">Tittar du på en jobbannons? Spara den med ett klick.</p>
+      <button id="save">Spara annonsen</button>
+      <button id="change" class="secondary">Byt app-adress</button>
+    </section>
+    <script src="popup.js"></script>
+  </body>
+</html>
