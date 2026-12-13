@@ -5,10 +5,13 @@ import Link from "next/link";
 import { useStore, uid } from "@/lib/store";
 import type { CvVersion } from "@/lib/types";
 import { Empty, TagPicker, fmtDate } from "@/components/ui";
+import { CvImport } from "@/components/CvImport";
 
 export default function MaterialPage() {
   const { data, upsert, remove, loaded, company } = useStore();
   const [open, setOpen] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadName, setUploadName] = useState("");
   if (!loaded) return null;
 
   const addCv = () => {
@@ -26,10 +29,36 @@ export default function MaterialPage() {
             <h1 className="text-xl font-semibold">CV-versioner</h1>
             <p className="text-sm text-zinc-500">Samma grund, olika betoning beroende på bransch eller roll.</p>
           </div>
-          <button className="btn-primary" onClick={addCv}>
-            + CV-version
-          </button>
+          <div className="flex gap-2">
+            <button className="btn" onClick={() => setUploading(!uploading)}>
+              Ladda upp CV
+            </button>
+            <button className="btn-primary" onClick={addCv}>
+              + Tom CV-version
+            </button>
+          </div>
         </header>
+        {uploading && (
+          <div className="card mb-3 space-y-3 p-4">
+            <div>
+              <label className="label">Namn på versionen</label>
+              <input
+                className="input max-w-sm"
+                placeholder="t.ex. AI och verksamhetsutveckling"
+                value={uploadName}
+                onChange={(e) => setUploadName(e.target.value)}
+              />
+              <p className="mt-1 text-xs text-zinc-500">Har en version redan det namnet ersätts den.</p>
+            </div>
+            <CvImport
+              versionName={uploadName.trim() || "Grund-CV"}
+              onDone={() => {
+                setUploading(false);
+                setUploadName("");
+              }}
+            />
+          </div>
+        )}
         {data.cvVersions.length === 0 ? (
           <Empty>Inga CV-versioner än.</Empty>
         ) : (

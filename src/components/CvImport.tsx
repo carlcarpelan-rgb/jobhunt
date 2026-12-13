@@ -8,7 +8,16 @@ import { callApi, fileToBase64, useAiStatus, type CvResult } from "@/lib/ai-clie
  * Ladda upp eller klistra in CV. Med AI påslaget läses PDF:er och förslag på roller och branscher tas fram.
  * Sparar CV:t som en CV-version ("Grund-CV").
  */
-export function CvImport({ onDone }: { onDone: (r: CvResult | null) => void }) {
+export function CvImport({
+  onDone,
+  versionName = "Grund-CV",
+  compact = false,
+}: {
+  onDone: (r: CvResult | null) => void;
+  /** Namnet på CV-versionen som skapas eller ersätts. */
+  versionName?: string;
+  compact?: boolean;
+}) {
   const { data, upsert } = useStore();
   const ai = useAiStatus();
   const [text, setText] = useState("");
@@ -17,14 +26,14 @@ export function CvImport({ onDone }: { onDone: (r: CvResult | null) => void }) {
   const [fileName, setFileName] = useState("");
 
   const save = (content: string, result: CvResult | null) => {
-    const existing = data.cvVersions.find((c) => c.name === "Grund-CV");
+    const existing = data.cvVersions.find((c) => c.name === versionName);
     upsert("cvVersions", {
       id: existing?.id ?? uid(),
-      name: "Grund-CV",
-      focus: result?.headline ?? "",
+      name: versionName,
+      focus: result?.headline ?? existing?.focus ?? "",
       content,
-      fileUrl: "",
-      tagIds: [],
+      fileUrl: existing?.fileUrl ?? "",
+      tagIds: existing?.tagIds ?? [],
       updatedAt: new Date().toISOString(),
     });
     onDone(result);
@@ -74,12 +83,16 @@ export function CvImport({ onDone }: { onDone: (r: CvResult | null) => void }) {
           onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
         />
       </label>
-      <div className="text-center text-xs text-zinc-400">eller klistra in texten</div>
-      <textarea className="input h-32 text-xs" placeholder="Klistra in ditt CV här" value={text} onChange={(e) => setText(e.target.value)} />
       {err && <p className="text-sm text-rose-700">{err}</p>}
-      <button className="btn-primary" disabled={busy || !text.trim()} onClick={() => run({ text })}>
-        {busy ? "Läser…" : "Använd texten"}
-      </button>
+      {!compact && (
+        <>
+          <div className="text-center text-xs text-zinc-400">eller klistra in texten</div>
+          <textarea className="input h-32 text-xs" placeholder="Klistra in ditt CV här" value={text} onChange={(e) => setText(e.target.value)} />
+          <button className="btn-primary" disabled={busy || !text.trim()} onClick={() => run({ text })}>
+            {busy ? "Läser…" : "Använd texten"}
+          </button>
+        </>
+      )}
     </div>
   );
 }

@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { useStore } from "@/lib/store";
+import { useState } from "react";
 import { TagPicker } from "@/components/ui";
+import { CvImport } from "@/components/CvImport";
 
 export default function ProfilePage() {
   const { data, setProfile, loaded } = useStore();
+  const [done, setDone] = useState(false);
   if (!loaded) return null;
   const p = data.profile;
   const cv = data.cvVersions.find((c) => c.name === "Grund-CV") ?? data.cvVersions[0];
@@ -42,21 +45,21 @@ export default function ProfilePage() {
           <TagPicker kind="bransch" value={p.targetTagIds} onChange={(ids) => setProfile({ targetTagIds: ids })} />
         </div>
       </section>
-      <section className="card p-5 text-sm">
-        <h2 className="mb-1 font-semibold">CV</h2>
+      <section className="card space-y-3 p-5 text-sm">
+        <h2 className="font-semibold">CV</h2>
         {cv ? (
           <p>
-            {cv.name}, uppdaterat {new Date(cv.updatedAt).toLocaleDateString("sv-SE")}.{" "}
+            {cv.name}, uppdaterat {new Date(cv.updatedAt).toLocaleDateString("sv-SE")}. Ladda upp en ny fil nedan för att ersätta det, eller{" "}
             <Link href="/material" className="underline">
-              Hantera CV-versioner
+              hantera alla CV-versioner
             </Link>
+            .
           </p>
         ) : (
-          <p>
-            Inget CV uppladdat. <Link href="/valkommen" className="underline">Gå igenom introduktionen igen</Link> eller lägg till under{" "}
-            <Link href="/material" className="underline">Mitt material</Link>.
-          </p>
+          <p>Inget CV uppladdat än.</p>
         )}
+        {done && <p className="text-emerald-700">CV:t är sparat.</p>}
+        <CvImport versionName={cv?.name ?? "Grund-CV"} onDone={() => setDone(true)} />
       </section>
     </div>
   );
