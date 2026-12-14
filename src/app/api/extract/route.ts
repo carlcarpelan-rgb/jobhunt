@@ -43,7 +43,9 @@ function locate(text: string, needle: string, fromEnd = false): { start: number;
 
 /** Klipper ut själva annonsen ur sidans text. Faller tillbaka på hela texten om det inte går. */
 function cleanAd(text: string, adStart: string, adEnd: string): string {
-  const a = locate(text, adStart);
+  // LinkedIn: själva annonsen börjar efter rubriken "About the job" / "Om jobbet".
+  const li = /^[ \t]*(About the job|Om jobbet)[ \t]*$/im.exec(text);
+  const a = li ? { start: li.index + li[0].length, end: li.index + li[0].length } : locate(text, adStart);
   if (!a) return text;
   const b = locate(text.slice(a.start), adEnd, true);
   const end = b ? a.start + b.end : text.length;
