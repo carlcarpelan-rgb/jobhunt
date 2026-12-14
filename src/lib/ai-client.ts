@@ -58,3 +58,5 @@ export function fileToBase64(file: File): Promise<string> {
     r.readAsDataURL(file);
   });
 }
+
+export type { MatchResult, PrepResult, FollowUpResult } from "@/app/api/coach/route";

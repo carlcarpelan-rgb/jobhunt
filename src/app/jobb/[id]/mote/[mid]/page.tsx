@@ -7,6 +7,7 @@ import { useStore, uid } from "@/lib/store";
 import { CONTACT_TYPES, MEETING_FORMATS, ORIGINS, detectFormat } from "@/lib/options";
 import type { Meeting, TalkingPoint } from "@/lib/types";
 import { OptionSelect, fmtDate, fmtDateTime } from "@/components/ui";
+import { PrepButton } from "@/components/Coach";
 
 /** Intervjuvy: allt du behöver framför dig under samtalet. */
 function MeetingPageInner() {
@@ -104,7 +105,10 @@ function MeetingPageInner() {
         <div className="space-y-5">
           {/* Talpunkter */}
           <section className="card p-5">
-            <h2 className="mb-3 font-semibold">Talpunkter</h2>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold">Talpunkter</h2>
+              {!meeting.completed && <PrepButton job={job} meeting={meeting} />}
+            </div>
             <div className="mb-4 flex gap-2">
               <div className="w-36 shrink-0">
               <select className="input" value={kind} onChange={(e) => setKind(e.target.value as TalkingPoint["kind"])}>
@@ -138,6 +142,20 @@ function MeetingPageInner() {
               </div>
             ))}
           </section>
+
+          {!!meeting.likelyQuestions?.length && (
+            <section className="card p-5">
+              <h2 className="mb-3 font-semibold">Frågor du troligen får</h2>
+              <ul className="space-y-3">
+                {meeting.likelyQuestions.map((q, i) => (
+                  <li key={i}>
+                    <div className="text-base font-medium">{q.question}</div>
+                    <div className="text-sm text-zinc-600">{q.hint}</div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section className="card p-5">
             <h2 className="mb-3 font-semibold">Anteckningar under samtalet</h2>

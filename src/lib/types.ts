@@ -65,6 +65,23 @@ export interface Job {
   archived: boolean;
   createdAt: string; // ISO
   updatedAt: string; // ISO
+  match?: JobMatch;
+}
+
+/** AI-coachens bedömning av hur väl jobbet passar ditt CV. */
+export interface JobMatch {
+  score: number; // 1-5
+  summary: string;
+  strengths: string[];
+  gaps: string[];
+  tips: string[];
+  cvVersionId: ID | null; // det CV som passar bäst
+  createdAt: string; // ISO
+}
+
+export interface LikelyQuestion {
+  question: string;
+  hint: string;
 }
 
 export interface Company {
@@ -120,6 +137,7 @@ export interface Meeting {
   location: string;
   contactIds: ID[];
   talkingPoints: TalkingPoint[];
+  likelyQuestions?: LikelyQuestion[];
   notes: string;
   completed: boolean;
 }

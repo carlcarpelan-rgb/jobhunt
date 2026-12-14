@@ -3,6 +3,8 @@ import Anthropic from "@anthropic-ai/sdk";
 
 // Billigaste modellen som klarar uppgifterna (utläsning ur annonser och CV).
 export const MODEL = "claude-haiku-5-5";
+// Coachen (matchning och intervjuförberedelse) behöver mer omdöme och använder Sonnet.
+export const COACH_MODEL = "claude-sonnet-5-5";
 
 // NTHROPIC_API_KEY godtas också, eftersom variabeln råkade få det namnet i Vercel.
 const apiKey = () => process.env.ANTHROPIC_API_KEY || process.env.NTHROPIC_API_KEY;

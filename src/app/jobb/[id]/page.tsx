@@ -18,6 +18,7 @@ import type { CoverLetter, EventType, Job, Meeting, MeetingFormat } from "@/lib/
 import { OptionSelect, StageIndicator, StageSelect, TagPicker, fmtDate, fmtDateTime } from "@/components/ui";
 import { ContactPicker } from "@/components/ContactPicker";
 import { OriginField } from "@/components/OriginField";
+import { FollowUpCard, MatchCard } from "@/components/Coach";
 
 function JobPageInner() {
   const { id } = useParams<{ id: string }>();
@@ -79,8 +80,10 @@ function JobPageInner() {
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <div className="space-y-5">
           <ApplyBar job={job} />
+          <MatchCard job={job} />
           <Premises job={job} set={set} />
           <Meetings job={job} />
+          <FollowUpCard job={job} />
           <Log job={job} />
           <Submitted job={job} set={set} />
           <Ad job={job} set={set} />

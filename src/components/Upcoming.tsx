@@ -5,7 +5,12 @@ import { useStore, today, daysSince, addDays } from "@/lib/store";
 import { MEETING_FORMATS } from "@/lib/options";
 import { fmtDate, fmtDateTime } from "./ui";
 
-/** "Närmaste 7 dagarna": möten, deadlines, väntade besked och jobb som legat tysta. */
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? "God natt" : h < 10 ? "God morgon" : h < 18 ? "Hej" : "God kväll";
+}
+
+/** Dagens brief: möten, deadlines, väntade besked och jobb som legat tysta. */
 export function Upcoming() {
   const { data, company, lastActivity } = useStore();
   const t = today();
@@ -28,11 +33,30 @@ export function Upcoming() {
     return d !== null && d >= limit;
   });
 
-  if (!meetings.length && !deadlines.length && !decisions.length && !quiet.length) return null;
+  const name = data.profile.preferredName || data.profile.name.split(" ")[0];
+  const todays = meetings.filter((m) => m.start.slice(0, 10) === t);
+  const unprepared = meetings.filter((m) => m.talkingPoints.length === 0);
+  const summary = [
+    todays.length ? `${todays.length} ${todays.length === 1 ? "möte" : "möten"} i dag` : "",
+    unprepared.length ? `${unprepared.length} ${unprepared.length === 1 ? "möte" : "möten"} att förbereda` : "",
+    quiet.length ? `${quiet.length} jobb att följa upp` : "",
+    deadlines.length ? `${deadlines.length} ${deadlines.length === 1 ? "ansökan" : "ansökningar"} med deadline i veckan` : "",
+  ].filter(Boolean);
+
+  if (!meetings.length && !deadlines.length && !decisions.length && !quiet.length)
+    return (
+      <section className="card mb-5 p-4 text-sm">
+        <b>{greeting()}{name ? `, ${name}` : ""}!</b> Inget som brådskar de närmaste sju dagarna.
+      </section>
+    );
 
   return (
     <section className="card mb-5 p-4">
-      <h2 className="mb-3 text-sm font-semibold">Närmaste 7 dagarna</h2>
+      <h2 className="text-sm font-semibold">
+        {greeting()}
+        {name ? `, ${name}` : ""}!
+      </h2>
+      <p className="mb-3 text-sm text-zinc-600">{summary.length ? `Du har ${summary.join(", ")}.` : "Det här händer de närmaste sju dagarna."}</p>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {meetings.length > 0 && (
           <List title="Möten">
@@ -41,6 +65,7 @@ export function Upcoming() {
                 <Link href={`/jobb/${m.jobId}/mote/${m.id}`} className="hover:underline">
                   <b>{fmtDateTime(m.start)}</b> · {MEETING_FORMATS[m.format]}
                   <div className="text-zinc-500">{jobName(m.jobId)}</div>
+                  {m.talkingPoints.length === 0 && <div className="text-xs text-amber-700">Inte förberett än</div>}
                 </Link>
               </li>
             ))}
