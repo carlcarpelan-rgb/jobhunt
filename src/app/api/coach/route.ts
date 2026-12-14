@@ -26,18 +26,28 @@ const FollowUp = z.object({
   body: z.string().describe("Kort, vänligt uppföljningsmejl, högst 120 ord, utan platshållare som [Namn] om uppgiften saknas"),
 });
 
-const Letter = z.object({
-  title: z.string().describe("Kort namn på brevet, t.ex. rollen och företaget"),
-  body: z.string().describe("Själva brevet, 250-350 ord, utan underskrift"),
+const LetterQuestions = z.object({
+  questions: z
+    .array(z.string())
+    .describe("2-3 korta, konkreta frågor till mig om just det här jobbet, som bara jag kan svara på"),
 });
 
-export type LetterResult = z.infer<typeof Letter>;
+const Letter = z.object({
+  title: z.string().describe("Kort namn på brevet, t.ex. rollen och företaget"),
+  body: z.string().describe("Själva brevet, 200-300 ord, utan underskrift"),
+  cvClaims: z
+    .array(z.object({ claim: z.string(), quote: z.string().describe("Ordagrant citat ur CV-texten som styrker påståendet") }))
+    .describe("Varje påstående i brevet om min erfarenhet, mina titlar, arbetsgivare, siffror eller resultat, med citat ur CV:t"),
+});
+
+export type LetterQuestionsResult = z.infer<typeof LetterQuestions>;
+export type LetterResult = Omit<z.infer<typeof Letter>, "cvClaims"> & { unverified: string[] };
 export type MatchResult = z.infer<typeof Match>;
 export type PrepResult = z.infer<typeof Prep>;
 export type FollowUpResult = z.infer<typeof FollowUp>;
 
 interface Body {
-  mode?: "match" | "prep" | "followup" | "letter";
+  mode?: "match" | "prep" | "followup" | "letter" | "letterQuestions";
   job?: { title: string; company: string; adText: string; origin: string; stage: string; appliedDate: string | null };
   cv?: string;
   cvVersions?: { name: string; focus: string }[];
@@ -46,12 +56,22 @@ interface Body {
   contactName?: string;
   match?: string;
   styleExample?: string;
+  answers?: { question: string; answer: string }[];
 }
 
 const SYSTEM =
   "Du är en erfaren, rak och uppmuntrande jobbcoach åt en svensk jobbsökare. " +
   "Bygg allt på det som faktiskt står i CV:t och annonsen, och hitta aldrig på erfarenheter. " +
   "Skriv på svenska, kort och konkret.";
+
+const LETTER_STYLE =
+  "När du skriver brev: skriv som en människa som har något att säga, inte som en mall. Variera meningslängden. " +
+  "Börja inte med 'Jag heter', 'Härmed söker jag' eller en allmän fras om företaget; börja med något konkret. " +
+  "Undvik klichéer som 'brinner för', 'passionerad', 'driven', 'spännande', 'dynamisk', 'jag är övertygad om', " +
+  "'perfekt match', 'i en föränderlig värld', 'ser fram emot att höra från er', och undvik tankstreck. " +
+  "Hellre ett konkret exempel än tre allmänna egenskaper. Hellre kortare än uppblåst.";
+
+const norm = (s: string) => s.toLowerCase().replace(/[\u00ad\-–—]\s*\n\s*/g, "").replace(/\s+/g, " ").trim();
 
 export async function POST(req: Request) {
   const denied = checkAccess(req);
@@ -108,28 +128,58 @@ export async function POST(req: Request) {
       return Response.json(res.parsed_output satisfies PrepResult);
     }
 
-    if (b.mode === "letter") {
+    if (b.mode === "letterQuestions") {
       const res = await parseStructured({
         model: COACH_MODEL,
-        max_tokens: 8000,
-        output_config: { effort: "medium", format: betaZodOutputFormat(Letter) },
+        max_tokens: 4000,
+        output_config: { effort: "low", format: betaZodOutputFormat(LetterQuestions) },
         system: SYSTEM,
         messages: [
           {
             role: "user",
             content:
-              "Skriv ett utkast till personligt brev för jobbet. Skriv på samma språk som annonsen. " +
-              "Koppla 2-3 konkreta erfarenheter ur CV:t till det annonsen efterfrågar, visa varför just den här arbetsgivaren, och håll en personlig men professionell ton. " +
-              "Undvik klichéer och tomma superlativ. Ingen underskrift, jag lägger till namnet själv. " +
+              "Jag ska skriva ett personligt brev till jobbet nedan. Innan du skriver något: ställ 2-3 korta frågor som ger dig det " +
+              "som inte står i CV:t eller annonsen, till exempel varför just den här arbetsgivaren lockar mig, vilket eget exempel jag " +
+              "tycker passar bäst för rollen, eller vad jag vill att läsaren ska minnas. Frågorna ska vara specifika för det här jobbet, inte generiska. " +
+              `Hur jobbet kom till: ${b.job.origin}.\n\n${ad}\n\n${cv}`,
+          },
+        ],
+      });
+      if (!res.parsed_output) return Response.json({ error: "Coachen kunde inte svara just nu." }, { status: 422 });
+      return Response.json(res.parsed_output satisfies LetterQuestionsResult);
+    }
+
+    if (b.mode === "letter") {
+      const answers = (b.answers ?? []).filter((x) => x.answer.trim());
+      const res = await parseStructured({
+        model: COACH_MODEL,
+        max_tokens: 12000,
+        output_config: { effort: "high", format: betaZodOutputFormat(Letter) },
+        system: SYSTEM + " " + LETTER_STYLE,
+        messages: [
+          {
+            role: "user",
+            content:
+              "Skriv ett utkast till personligt brev för jobbet, på samma språk som annonsen. " +
+              "Brevet ska bygga på mina egna svar nedan: använd mina formuleringar och tankar så långt det går, och putsa bara lätt. " +
+              "Hämta fakta om min erfarenhet enbart ur CV-texten och återge dem exakt (titlar, arbetsgivare, år, siffror). " +
               `Hur jobbet kom till: ${b.job.origin}. Om någon kontaktade mig ska brevet utgå från det i stället för att låta som en spontanansökan.\n` +
+              (answers.length
+                ? `<mina_svar>\n${answers.map((x) => `Fråga: ${x.question}\nSvar: ${x.answer}`).join("\n\n")}\n</mina_svar>\n`
+                : "") +
               (b.match ? `Coachens tidigare matchning:\n${b.match}\n` : "") +
-              (b.styleExample ? `Ett tidigare brev jag skrivit, för ton och stil (kopiera inte innehållet):\n<tidigare_brev>\n${b.styleExample.slice(0, 4000)}\n</tidigare_brev>\n` : "") +
+              (b.styleExample
+                ? `Ett tidigare brev jag skrivit, för ton och stil (kopiera inte innehållet):\n<tidigare_brev>\n${b.styleExample.slice(0, 4000)}\n</tidigare_brev>\n`
+                : "") +
               `\n${ad}\n\n${cv}`,
           },
         ],
       });
       if (!res.parsed_output) return Response.json({ error: "Coachen kunde inte skriva brevet just nu." }, { status: 422 });
-      return Response.json(res.parsed_output satisfies LetterResult);
+      const { cvClaims, ...letter } = res.parsed_output;
+      const cvNorm = norm(b.cv ?? "");
+      const unverified = cvClaims.filter((c) => !c.quote.trim() || !cvNorm.includes(norm(c.quote))).map((c) => c.claim);
+      return Response.json({ ...letter, unverified } satisfies LetterResult);
     }
 
     if (b.mode === "followup") {

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useStore, uid } from "@/lib/store";
 import { CONTACT_TYPES, EVENT_TYPES, MEETING_FORMATS, ORIGINS, STAGES } from "@/lib/options";
 import type { CvVersion, Job, Meeting } from "@/lib/types";
-import { callApi, useAiStatus, type FollowUpResult, type LetterResult, type MatchResult, type PrepResult } from "@/lib/ai-client";
+import { callApi, useAiStatus, type FollowUpResult, type LetterQuestionsResult, type LetterResult, type MatchResult, type PrepResult } from "@/lib/ai-client";
 import { fmtDate } from "./ui";
 
 type Store = ReturnType<typeof useStore>;
@@ -241,21 +241,36 @@ export function FollowUpCard({ job }: { job: Job }) {
   );
 }
 
-/** Låter coachen skriva ett utkast till personligt brev, som sparas som ett nytt brev på jobbet. */
+/**
+ * Personligt brev i två steg: coachen ställer först några frågor som bara du kan svara på,
+ * och bygger sedan brevet runt dina svar. Påståenden som inte går att hitta i CV:t flaggas.
+ */
 export function CoverLetterButton({ job }: { job: Job }) {
   const { store, enabled, busy, error, run } = useCoach();
+  const [qa, setQa] = useState<{ question: string; answer: string }[] | null>(null);
+  const [unverified, setUnverified] = useState<string[] | null>(null);
   if (!enabled) return null;
   const m = job.match;
-  const example = [...store.data.coverLetters]
-    .filter((l) => l.content.trim().length > 200 && l.id !== job.coverLetterId)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  const cvText = cvFor(store, job)?.content ?? "";
 
-  const write = () =>
+  const ask = () => {
+    setUnverified(null);
+    run<LetterQuestionsResult>(
+      { mode: "letterQuestions", job: jobPayload(store, job), cv: cvText },
+      (r) => setQa(r.questions.map((question) => ({ question, answer: "" }))),
+    );
+  };
+
+  const write = () => {
+    const example = [...store.data.coverLetters]
+      .filter((l) => l.content.trim().length > 200 && l.id !== job.coverLetterId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
     run<LetterResult>(
       {
         mode: "letter",
         job: jobPayload(store, job),
-        cv: cvFor(store, job)?.content ?? "",
+        cv: cvText,
+        answers: qa ?? [],
         match: m ? [m.summary, ...m.strengths.map((s) => `Styrka: ${s}`), ...m.tips.map((t) => `Råd: ${t}`)].join("\n") : "",
         styleExample: example?.content ?? "",
       },
@@ -272,16 +287,58 @@ export function CoverLetterButton({ job }: { job: Job }) {
           store.upsert("coverLetters", { id, title: current ? `${r.title} (nytt utkast)` : r.title, content, cvVersionId: job.cvVersionId, updatedAt: now });
           store.updateJob(job.id, { coverLetterId: id });
         }
+        setQa(null);
+        setUnverified(r.unverified);
       },
+    );
+  };
+
+  if (qa)
+    return (
+      <div className="mt-3 space-y-3 rounded-md border border-violet-200 bg-violet-50 p-3">
+        <p className="text-sm">Svara kort och med egna ord, gärna slarvigt. Det är dina svar som gör brevet personligt.</p>
+        {qa.map((x, i) => (
+          <div key={i}>
+            <label className="mb-1 block text-sm font-medium">{x.question}</label>
+            <textarea
+              className="input h-20 bg-white"
+              value={x.answer}
+              onChange={(e) => setQa(qa.map((y, j) => (j === i ? { ...y, answer: e.target.value } : y)))}
+            />
+          </div>
+        ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <button className="btn-primary" disabled={busy || !qa.some((x) => x.answer.trim())} onClick={write}>
+            {busy ? "Coachen skriver…" : "Skriv brevet"}
+          </button>
+          <button className="btn" disabled={busy} onClick={() => setQa(null)}>
+            Avbryt
+          </button>
+          {error && <span className="text-sm text-rose-700">{error}</span>}
+        </div>
+      </div>
     );
 
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-3">
-      <button className="btn" disabled={busy || !job.adText.trim()} onClick={write}>
-        {busy ? "Coachen skriver…" : "Skriv brev med coachen"}
-      </button>
-      {!job.adText.trim() && <span className="text-xs text-zinc-500">Spara annonstexten först.</span>}
-      {error && <span className="text-sm text-rose-700">{error}</span>}
+    <div className="mt-2 space-y-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <button className="btn" disabled={busy || !job.adText.trim()} onClick={ask}>
+          {busy ? "Coachen läser annonsen…" : "Skriv brev med coachen"}
+        </button>
+        {!job.adText.trim() && <span className="text-xs text-zinc-500">Spara annonstexten först.</span>}
+        {error && <span className="text-sm text-rose-700">{error}</span>}
+      </div>
+      {unverified && unverified.length > 0 && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
+          <b>Kontrollera mot ditt CV.</b> De här påståendena i brevet kunde coachen inte hitta ordagrant i CV:t:
+          <ul className="mt-1 list-disc pl-5">
+            {unverified.map((u, i) => (
+              <li key={i}>{u}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {unverified && unverified.length === 0 && <p className="text-xs text-zinc-500">Allt brevet säger om din erfarenhet finns i ditt CV.</p>}
     </div>
   );
 }
