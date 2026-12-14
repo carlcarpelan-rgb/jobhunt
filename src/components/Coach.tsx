@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useStore, uid } from "@/lib/store";
 import { CONTACT_TYPES, EVENT_TYPES, MEETING_FORMATS, ORIGINS, STAGES } from "@/lib/options";
 import type { CvVersion, Job, Meeting } from "@/lib/types";
-import { callApi, useAiStatus, type FollowUpResult, type MatchResult, type PrepResult } from "@/lib/ai-client";
+import { callApi, useAiStatus, type FollowUpResult, type LetterResult, type MatchResult, type PrepResult } from "@/lib/ai-client";
 import { fmtDate } from "./ui";
 
 type Store = ReturnType<typeof useStore>;
@@ -238,5 +238,50 @@ export function FollowUpCard({ job }: { job: Job }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** Låter coachen skriva ett utkast till personligt brev, som sparas som ett nytt brev på jobbet. */
+export function CoverLetterButton({ job }: { job: Job }) {
+  const { store, enabled, busy, error, run } = useCoach();
+  if (!enabled) return null;
+  const m = job.match;
+  const example = [...store.data.coverLetters]
+    .filter((l) => l.content.trim().length > 200 && l.id !== job.coverLetterId)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+
+  const write = () =>
+    run<LetterResult>(
+      {
+        mode: "letter",
+        job: jobPayload(store, job),
+        cv: cvFor(store, job)?.content ?? "",
+        match: m ? [m.summary, ...m.strengths.map((s) => `Styrka: ${s}`), ...m.tips.map((t) => `Råd: ${t}`)].join("\n") : "",
+        styleExample: example?.content ?? "",
+      },
+      (r) => {
+        const name = store.data.profile.name;
+        const content = name ? `${r.body.trim()}\n\n${name}` : r.body.trim();
+        const current = store.letter(job.coverLetterId);
+        const now = new Date().toISOString();
+        // Ett tomt brev på jobbet fylls i, annars sparas utkastet som ett nytt brev så inget skrivs över.
+        if (current && !current.content.trim()) {
+          store.upsert("coverLetters", { ...current, content, updatedAt: now });
+        } else {
+          const id = uid();
+          store.upsert("coverLetters", { id, title: current ? `${r.title} (nytt utkast)` : r.title, content, cvVersionId: job.cvVersionId, updatedAt: now });
+          store.updateJob(job.id, { coverLetterId: id });
+        }
+      },
+    );
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-3">
+      <button className="btn" disabled={busy || !job.adText.trim()} onClick={write}>
+        {busy ? "Coachen skriver…" : "Skriv brev med coachen"}
+      </button>
+      {!job.adText.trim() && <span className="text-xs text-zinc-500">Spara annonstexten först.</span>}
+      {error && <span className="text-sm text-rose-700">{error}</span>}
+    </div>
   );
 }

@@ -18,7 +18,7 @@ import type { CoverLetter, EventType, Job, Meeting, MeetingFormat } from "@/lib/
 import { OptionSelect, StageIndicator, StageSelect, TagPicker, fmtDate, fmtDateTime } from "@/components/ui";
 import { ContactPicker } from "@/components/ContactPicker";
 import { OriginField } from "@/components/OriginField";
-import { FollowUpCard, MatchCard } from "@/components/Coach";
+import { CoverLetterButton, FollowUpCard, MatchCard } from "@/components/Coach";
 
 function JobPageInner() {
   const { id } = useParams<{ id: string }>();
@@ -525,13 +525,14 @@ function Submitted({ job, set }: { job: Job; set: SetFn }) {
               </button>
             )}
           </div>
+          <CoverLetterButton job={job} />
         </div>
       </div>
       {l && (
         <div className="mt-3">
           <label className="label">Brevet</label>
           <textarea
-            className="input h-40"
+            className="input h-80"
             value={l.content}
             onChange={(e) => upsert("coverLetters", { ...l, content: e.target.value, updatedAt: new Date().toISOString() })}
           />

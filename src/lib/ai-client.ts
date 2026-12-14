@@ -59,4 +59,4 @@ export function fileToBase64(file: File): Promise<string> {
   });
 }
 
-export type { MatchResult, PrepResult, FollowUpResult } from "@/app/api/coach/route";
+export type { MatchResult, PrepResult, FollowUpResult, LetterResult } from "@/app/api/coach/route";

@@ -26,18 +26,26 @@ const FollowUp = z.object({
   body: z.string().describe("Kort, vänligt uppföljningsmejl, högst 120 ord, utan platshållare som [Namn] om uppgiften saknas"),
 });
 
+const Letter = z.object({
+  title: z.string().describe("Kort namn på brevet, t.ex. rollen och företaget"),
+  body: z.string().describe("Själva brevet, 250-350 ord, utan underskrift"),
+});
+
+export type LetterResult = z.infer<typeof Letter>;
 export type MatchResult = z.infer<typeof Match>;
 export type PrepResult = z.infer<typeof Prep>;
 export type FollowUpResult = z.infer<typeof FollowUp>;
 
 interface Body {
-  mode?: "match" | "prep" | "followup";
+  mode?: "match" | "prep" | "followup" | "letter";
   job?: { title: string; company: string; adText: string; origin: string; stage: string; appliedDate: string | null };
   cv?: string;
   cvVersions?: { name: string; focus: string }[];
   meeting?: { format: string; round: number; participants: string[] };
   log?: string[];
   contactName?: string;
+  match?: string;
+  styleExample?: string;
 }
 
 const SYSTEM =
@@ -98,6 +106,30 @@ export async function POST(req: Request) {
       });
       if (!res.parsed_output) return Response.json({ error: "Coachen kunde inte svara just nu." }, { status: 422 });
       return Response.json(res.parsed_output satisfies PrepResult);
+    }
+
+    if (b.mode === "letter") {
+      const res = await parseStructured({
+        model: COACH_MODEL,
+        max_tokens: 8000,
+        output_config: { effort: "medium", format: betaZodOutputFormat(Letter) },
+        system: SYSTEM,
+        messages: [
+          {
+            role: "user",
+            content:
+              "Skriv ett utkast till personligt brev för jobbet. Skriv på samma språk som annonsen. " +
+              "Koppla 2-3 konkreta erfarenheter ur CV:t till det annonsen efterfrågar, visa varför just den här arbetsgivaren, och håll en personlig men professionell ton. " +
+              "Undvik klichéer och tomma superlativ. Ingen underskrift, jag lägger till namnet själv. " +
+              `Hur jobbet kom till: ${b.job.origin}. Om någon kontaktade mig ska brevet utgå från det i stället för att låta som en spontanansökan.\n` +
+              (b.match ? `Coachens tidigare matchning:\n${b.match}\n` : "") +
+              (b.styleExample ? `Ett tidigare brev jag skrivit, för ton och stil (kopiera inte innehållet):\n<tidigare_brev>\n${b.styleExample.slice(0, 4000)}\n</tidigare_brev>\n` : "") +
+              `\n${ad}\n\n${cv}`,
+          },
+        ],
+      });
+      if (!res.parsed_output) return Response.json({ error: "Coachen kunde inte skriva brevet just nu." }, { status: 422 });
+      return Response.json(res.parsed_output satisfies LetterResult);
     }
 
     if (b.mode === "followup") {
