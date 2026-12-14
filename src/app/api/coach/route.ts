@@ -47,7 +47,7 @@ export type PrepResult = z.infer<typeof Prep>;
 export type FollowUpResult = z.infer<typeof FollowUp>;
 
 interface Body {
-  mode?: "match" | "prep" | "followup" | "letter" | "letterQuestions";
+  mode?: "match" | "prep" | "followup" | "letter" | "letterQuestions" | "adapt";
   job?: { title: string; company: string; adText: string; origin: string; stage: string; appliedDate: string | null };
   cv?: string;
   cvVersions?: { name: string; focus: string }[];
@@ -57,6 +57,7 @@ interface Body {
   match?: string;
   styleExample?: string;
   answers?: { question: string; answer: string }[];
+  template?: { style: string; content: string };
 }
 
 const SYSTEM =
@@ -147,6 +148,37 @@ export async function POST(req: Request) {
       });
       if (!res.parsed_output) return Response.json({ error: "Coachen kunde inte svara just nu." }, { status: 422 });
       return Response.json(res.parsed_output satisfies LetterQuestionsResult);
+    }
+
+    if (b.mode === "adapt") {
+      if (!b.template?.content.trim()) return Response.json({ error: "Mallbrevet är tomt." }, { status: 400 });
+      const res = await parseStructured({
+        model: COACH_MODEL,
+        max_tokens: 12000,
+        output_config: { effort: "high", format: betaZodOutputFormat(Letter) },
+        system: SYSTEM + " " + LETTER_STYLE,
+        messages: [
+          {
+            role: "user",
+            content:
+              "Anpassa mitt mallbrev till jobbet nedan. Mallen är mitt eget brev som har fungerat, så behåll dess struktur, ton, längd och " +
+              "så många av mina formuleringar som möjligt. Ändra bara det som måste ändras för att brevet ska handla om just den här " +
+              "arbetsgivaren och rollen: mottagare, varför just de, och vilka av mina erfarenheter som lyfts fram. Byt ut exempel som inte " +
+              "passar mot exempel ur CV:t som passar bättre, och återge fakta ur CV:t exakt. Skriv på annonsens språk; " +
+              "om mallen är på ett annat språk, översätt den och behåll tonen. " +
+              `Mallens stil: ${b.template.style || "inte angiven"}. ` +
+              `Hur jobbet kom till: ${b.job.origin}. Om någon kontaktade mig ska brevet utgå från det.\n` +
+              `<mallbrev>\n${b.template.content.slice(0, 8000)}\n</mallbrev>\n` +
+              (b.match ? `Coachens tidigare matchning:\n${b.match}\n` : "") +
+              `\n${ad}\n\n${cv}`,
+          },
+        ],
+      });
+      if (!res.parsed_output) return Response.json({ error: "Coachen kunde inte anpassa brevet just nu." }, { status: 422 });
+      const { cvClaims, ...letter } = res.parsed_output;
+      const cvNorm = norm(b.cv ?? "");
+      const unverified = cvClaims.filter((c) => !c.quote.trim() || !cvNorm.includes(norm(c.quote))).map((c) => c.claim);
+      return Response.json({ ...letter, unverified } satisfies LetterResult);
     }
 
     if (b.mode === "letter") {

@@ -158,6 +158,8 @@ export interface CoverLetter {
   content: string;
   cvVersionId: ID | null;
   updatedAt: string;
+  template?: boolean; // mallbrev som återanvänds och anpassas per jobb
+  style?: string; // t.ex. "Offensivt", "Defensivt", "Säljande"
 }
 
 export interface Profile {

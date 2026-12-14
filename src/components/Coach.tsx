@@ -249,9 +249,37 @@ export function CoverLetterButton({ job }: { job: Job }) {
   const { store, enabled, busy, error, run } = useCoach();
   const [qa, setQa] = useState<{ question: string; answer: string }[] | null>(null);
   const [unverified, setUnverified] = useState<string[] | null>(null);
-  if (!enabled) return null;
+  const templates = store.data.coverLetters.filter((l) => l.template && l.content.trim());
+  const [templateId, setTemplateId] = useState("");
+  const template = templates.find((t) => t.id === templateId) ?? templates[0];
+  if (!enabled && !templates.length) return null;
   const m = job.match;
   const cvText = cvFor(store, job)?.content ?? "";
+  const matchText = m ? [m.summary, ...m.strengths.map((s) => `Styrka: ${s}`), ...m.tips.map((t) => `Råd: ${t}`)].join("\n") : "";
+
+  /** Sparar brevet på jobbet. Ett tomt brev fylls i, annars blir det ett nytt brev så inget skrivs över. */
+  const saveLetter = (title: string, content: string) => {
+    const current = store.letter(job.coverLetterId);
+    const now = new Date().toISOString();
+    if (current && !current.template && !current.content.trim()) {
+      store.upsert("coverLetters", { ...current, content, updatedAt: now });
+    } else {
+      const id = uid();
+      store.upsert("coverLetters", { id, title: current ? `${title} (nytt utkast)` : title, content, cvVersionId: job.cvVersionId, updatedAt: now });
+      store.updateJob(job.id, { coverLetterId: id });
+    }
+  };
+  const signed = (body: string) => {
+    const name = store.data.profile.name;
+    return name ? `${body.trim()}\n\n${name}` : body.trim();
+  };
+  const done = (r: LetterResult) => {
+    saveLetter(r.title, signed(r.body));
+    setQa(null);
+    setUnverified(r.unverified);
+  };
+  const companyName = store.company(job.companyId)?.name;
+  const jobTitle = [job.title, companyName].filter(Boolean).join(", ");
 
   const ask = () => {
     setUnverified(null);
@@ -264,33 +292,32 @@ export function CoverLetterButton({ job }: { job: Job }) {
   const write = () => {
     const example = [...store.data.coverLetters]
       .filter((l) => l.content.trim().length > 200 && l.id !== job.coverLetterId)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+      .sort((a, b) => (b.template ? 1 : 0) - (a.template ? 1 : 0) || b.updatedAt.localeCompare(a.updatedAt))[0];
+    run<LetterResult>(
+      { mode: "letter", job: jobPayload(store, job), cv: cvText, answers: qa ?? [], match: matchText, styleExample: example?.content ?? "" },
+      done,
+    );
+  };
+
+  const adapt = () => {
+    if (!template) return;
+    setUnverified(null);
     run<LetterResult>(
       {
-        mode: "letter",
+        mode: "adapt",
         job: jobPayload(store, job),
         cv: cvText,
-        answers: qa ?? [],
-        match: m ? [m.summary, ...m.strengths.map((s) => `Styrka: ${s}`), ...m.tips.map((t) => `Råd: ${t}`)].join("\n") : "",
-        styleExample: example?.content ?? "",
+        match: matchText,
+        template: { style: template.style ?? "", content: template.content },
       },
-      (r) => {
-        const name = store.data.profile.name;
-        const content = name ? `${r.body.trim()}\n\n${name}` : r.body.trim();
-        const current = store.letter(job.coverLetterId);
-        const now = new Date().toISOString();
-        // Ett tomt brev på jobbet fylls i, annars sparas utkastet som ett nytt brev så inget skrivs över.
-        if (current && !current.content.trim()) {
-          store.upsert("coverLetters", { ...current, content, updatedAt: now });
-        } else {
-          const id = uid();
-          store.upsert("coverLetters", { id, title: current ? `${r.title} (nytt utkast)` : r.title, content, cvVersionId: job.cvVersionId, updatedAt: now });
-          store.updateJob(job.id, { coverLetterId: id });
-        }
-        setQa(null);
-        setUnverified(r.unverified);
-      },
+      done,
     );
+  };
+
+  const copyTemplate = () => {
+    if (!template) return;
+    setUnverified(null);
+    saveLetter(jobTitle || template.title, template.content);
   };
 
   if (qa)
@@ -319,15 +346,38 @@ export function CoverLetterButton({ job }: { job: Job }) {
       </div>
     );
 
+  const noAd = !job.adText.trim();
   return (
     <div className="mt-2 space-y-2">
-      <div className="flex flex-wrap items-center gap-3">
-        <button className="btn" disabled={busy || !job.adText.trim()} onClick={ask}>
-          {busy ? "Coachen läser annonsen…" : "Skriv brev med coachen"}
-        </button>
-        {!job.adText.trim() && <span className="text-xs text-zinc-500">Spara annonstexten först.</span>}
-        {error && <span className="text-sm text-rose-700">{error}</span>}
-      </div>
+      {templates.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <select className="input w-auto" value={template?.id ?? ""} onChange={(e) => setTemplateId(e.target.value)}>
+            {templates.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.style ? `${t.style}: ` : ""}
+                {t.title}
+              </option>
+            ))}
+          </select>
+          {enabled && (
+            <button className="btn" disabled={busy || noAd} onClick={adapt}>
+              {busy ? "Coachen anpassar…" : "Anpassa mallen till jobbet"}
+            </button>
+          )}
+          <button className="btn" disabled={busy} onClick={copyTemplate}>
+            Kopiera mallen
+          </button>
+        </div>
+      )}
+      {enabled && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button className="btn" disabled={busy || noAd} onClick={ask}>
+            {busy ? "Coachen arbetar…" : templates.length ? "Eller: skriv nytt brev med coachen" : "Skriv brev med coachen"}
+          </button>
+          {noAd && <span className="text-xs text-zinc-500">Spara annonstexten först.</span>}
+        </div>
+      )}
+      {error && <p className="text-sm text-rose-700">{error}</p>}
       {unverified && unverified.length > 0 && (
         <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
           <b>Kontrollera mot ditt CV.</b> De här påståendena i brevet kunde coachen inte hitta ordagrant i CV:t:

@@ -513,11 +513,13 @@ function Submitted({ job, set }: { job: Job; set: SetFn }) {
           <div className="flex gap-2">
             <select className="input" value={job.coverLetterId ?? ""} onChange={(e) => set({ coverLetterId: e.target.value || null })}>
               <option value="">Inget</option>
-              {data.coverLetters.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title}
-                </option>
-              ))}
+              {data.coverLetters
+                .filter((c) => !c.template || c.id === job.coverLetterId)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
             </select>
             {!l && (
               <button className="btn shrink-0" onClick={newLetter}>

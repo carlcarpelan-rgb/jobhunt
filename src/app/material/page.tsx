@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useStore, uid } from "@/lib/store";
-import type { CvVersion } from "@/lib/types";
+import type { CoverLetter, CvVersion } from "@/lib/types";
 import { Empty, TagPicker, fmtDate } from "@/components/ui";
 import { CvImport } from "@/components/CvImport";
 
@@ -19,6 +19,21 @@ export default function MaterialPage() {
     upsert("cvVersions", cv);
     setOpen(cv.id);
   };
+  const addTemplate = (from?: CoverLetter) => {
+    const t: CoverLetter = {
+      id: uid(),
+      title: from ? from.title : "Nytt mallbrev",
+      content: from?.content ?? "",
+      cvVersionId: null,
+      updatedAt: new Date().toISOString(),
+      template: true,
+      style: "",
+    };
+    upsert("coverLetters", t);
+    setOpen(t.id);
+  };
+  const templates = data.coverLetters.filter((l) => l.template);
+  const letters = data.coverLetters.filter((l) => !l.template);
   const usedBy = (pred: (j: (typeof data.jobs)[0]) => boolean) => data.jobs.filter(pred);
 
   return (
@@ -126,25 +141,100 @@ export default function MaterialPage() {
       </section>
 
       <section>
+        <header className="mb-3 flex items-center justify-between">
+          <div>
+            <h2 className="text-xl font-semibold">Mallbrev</h2>
+            <p className="text-sm text-zinc-500">Brev som har fungerat, i olika stilar. Coachen anpassar dem till varje jobb.</p>
+          </div>
+          <button className="btn" onClick={() => addTemplate()}>
+            + Nytt mallbrev
+          </button>
+        </header>
+        {templates.length === 0 ? (
+          <Empty>Inga mallbrev än. Skapa ett här, eller spara ett brev som har fungerat som mall nedan.</Empty>
+        ) : (
+          <div className="card divide-y divide-zinc-100">
+            {templates.map((t) => (
+              <div key={t.id} className="p-3">
+                <button className="flex w-full items-center justify-between text-left text-sm" onClick={() => setOpen(open === t.id ? null : t.id)}>
+                  <span>
+                    {t.style && <span className="mr-2 rounded bg-violet-100 px-1.5 py-0.5 text-xs text-violet-800">{t.style}</span>}
+                    <span className="font-medium">{t.title}</span>
+                  </span>
+                  <span className="text-xs text-zinc-400">{open === t.id ? "Stäng" : "Öppna"}</span>
+                </button>
+                {open === t.id && (
+                  <div className="mt-3 space-y-2">
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <div>
+                        <label className="label">Namn</label>
+                        <input className="input" value={t.title} onChange={(e) => upsert("coverLetters", { ...t, title: e.target.value, updatedAt: new Date().toISOString() })} />
+                      </div>
+                      <div>
+                        <label className="label">Stil</label>
+                        <input
+                          className="input"
+                          list="letter-styles"
+                          placeholder="T.ex. Offensivt"
+                          value={t.style ?? ""}
+                          onChange={(e) => upsert("coverLetters", { ...t, style: e.target.value, updatedAt: new Date().toISOString() })}
+                        />
+                      </div>
+                    </div>
+                    <textarea
+                      className="input h-80"
+                      placeholder="Klistra in eller skriv ditt brev"
+                      value={t.content}
+                      onChange={(e) => upsert("coverLetters", { ...t, content: e.target.value, updatedAt: new Date().toISOString() })}
+                    />
+                    <button
+                      className="btn text-rose-700"
+                      onClick={() => {
+                        if (confirm("Ta bort mallbrevet?")) remove("coverLetters", t.id);
+                      }}
+                    >
+                      Ta bort
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        <datalist id="letter-styles">
+          {["Offensivt", "Defensivt", "Säljande", "Kort och rakt", "Byte av bransch", "Svar till rekryterare"].map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
+      </section>
+
+      <section>
         <h2 className="mb-3 text-xl font-semibold">Personliga brev</h2>
-        {data.coverLetters.length === 0 ? (
+        {letters.length === 0 ? (
           <Empty>Personliga brev skapas från jobbsidan, under Inskickat material.</Empty>
         ) : (
           <div className="card divide-y divide-zinc-100">
-            {data.coverLetters.map((l) => {
+            {letters.map((l) => {
               const jobs = usedBy((j) => j.coverLetterId === l.id);
               return (
-                <div key={l.id} className="flex items-center justify-between p-3 text-sm">
-                  <div>
+                <div key={l.id} className="flex items-center justify-between gap-3 p-3 text-sm">
+                  <div className="min-w-0">
                     <div className="font-medium">{l.title}</div>
-                    <div className="text-xs text-zinc-500">{l.content.slice(0, 120) || "Tomt"}</div>
+                    <div className="truncate text-xs text-zinc-500">{l.content.slice(0, 120) || "Tomt"}</div>
                   </div>
-                  <div className="text-xs">
-                    {jobs.map((j) => (
-                      <Link key={j.id} href={`/jobb/${j.id}`} className="block hover:underline">
-                        {company(j.companyId)?.name ?? j.title}
-                      </Link>
-                    ))}
+                  <div className="flex shrink-0 items-center gap-3 text-xs">
+                    <div>
+                      {jobs.map((j) => (
+                        <Link key={j.id} href={`/jobb/${j.id}`} className="block hover:underline">
+                          {company(j.companyId)?.name ?? j.title}
+                        </Link>
+                      ))}
+                    </div>
+                    {l.content.trim() && (
+                      <button className="btn" onClick={() => addTemplate(l)}>
+                        Spara som mall
+                      </button>
+                    )}
                   </div>
                 </div>
               );
