@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { MODEL, aiEnabled, aiError, checkAccess, parseWithFallback } from "@/lib/server/ai";
+import { MODEL, aiEnabled, aiError, checkAccess, parseStructured } from "@/lib/server/ai";
 
 export const maxDuration = 60;
 
@@ -25,7 +25,7 @@ export async function POST(req: Request) {
   if (!text) return Response.json({ error: "Inget CV." }, { status: 400 });
 
   try {
-    const res = await parseWithFallback({
+    const res = await parseStructured({
       model: MODEL,
       max_tokens: 4000,
       output_config: { effort: "low", format: betaZodOutputFormat(CvInfo) },

@@ -1,7 +1,8 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 
-export const MODEL = "claude-opus-5-5";
+// Billigaste modellen som klarar uppgifterna (utläsning ur annonser och CV).
+export const MODEL = "claude-haiku-5-5";
 
 // NTHROPIC_API_KEY godtas också, eftersom variabeln råkade få det namnet i Vercel.
 const apiKey = () => process.env.ANTHROPIC_API_KEY || process.env.NTHROPIC_API_KEY;
@@ -27,24 +28,9 @@ export function checkAccess(req: Request): Response | null {
 
 type ParseParams = Parameters<Anthropic["beta"]["messages"]["parse"]>[0];
 
-/**
- * Anropar Claude med strukturerat svar och server-side reservmodell (fallbacks).
- * Avvisas anropet med 400 (t.ex. om kontot inte har tillgång till reservfunktionen)
- * görs ett nytt försök utan den.
- */
-export async function parseWithFallback<P extends ParseParams>(params: P) {
-  const client = getClient();
-  try {
-    return await client.beta.messages.parse({
-      ...params,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-    });
-  } catch (err) {
-    if (!(err instanceof Anthropic.BadRequestError)) throw err;
-    console.warn("Försöker igen utan fallbacks:", err.message);
-    return await client.beta.messages.parse(params);
-  }
+/** Anropar Claude med strukturerat svar (Haiku har ingen server-side reservmodell). */
+export async function parseStructured<P extends ParseParams>(params: P) {
+  return await getClient().beta.messages.parse(params);
 }
 
 export function aiError(err: unknown): Response {
