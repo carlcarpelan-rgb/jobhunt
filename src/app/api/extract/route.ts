@@ -16,9 +16,42 @@ const Extracted = z.object({
   contactName: z.string().describe("Kontaktperson som nämns i annonsen, annars tom"),
   contactTitle: z.string(),
   contactEmail: z.string(),
+  adStart: z
+    .string()
+    .describe("De första 8-12 orden i själva annonsen (rubrik eller första stycket), kopierade exakt som de står i texten"),
+  adEnd: z
+    .string()
+    .describe("De sista 8-12 orden i själva annonsen, kopierade exakt som de står i texten. Inte sidfot, menyer eller andra annonser."),
 });
 
-export type ExtractResult = z.infer<typeof Extracted> & { source: "url" | "text"; adText: string };
+/** Hittar en bit text och tål att mellanrum och radbrytningar skiljer sig. */
+function locate(text: string, needle: string, fromEnd = false): { start: number; end: number } | null {
+  const n = needle.trim();
+  if (n.length < 8) return null;
+  const pattern = n
+    .split(/\s+/)
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("\\s+");
+  const re = new RegExp(pattern, "g");
+  let hit: RegExpExecArray | null = null;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    hit = m;
+    if (!fromEnd) break;
+  }
+  return hit ? { start: hit.index, end: hit.index + hit[0].length } : null;
+}
+
+/** Klipper ut själva annonsen ur sidans text. Faller tillbaka på hela texten om det inte går. */
+function cleanAd(text: string, adStart: string, adEnd: string): string {
+  const a = locate(text, adStart);
+  if (!a) return text;
+  const b = locate(text.slice(a.start), adEnd, true);
+  const end = b ? a.start + b.end : text.length;
+  const cut = text.slice(a.start, end).replace(/\n{3,}/g, "\n\n").trim();
+  return cut.length >= 200 ? cut : text;
+}
+
+export type ExtractResult = Omit<z.infer<typeof Extracted>, "adStart" | "adEnd"> & { source: "url" | "text"; adText: string };
 
 export const maxDuration = 60;
 
@@ -57,6 +90,7 @@ export async function POST(req: Request) {
         "Du läser ut strukturerad information ur jobbannonser åt en svensk jobbsökare. " +
         "Svara på samma språk som annonsen för titel och text, men branscher och rolltyper på svenska. " +
         "Hitta inte på uppgifter: lämna fält tomma om de inte står i texten. " +
+        "Texten kan vara en hel webbsida med menyer, sökresultat och andra annonser; ange var själva annonsen börjar och slutar i adStart och adEnd. " +
         `Dagens datum är ${today}; tolka relativa datum utifrån det.`,
       messages: [
         {
@@ -73,7 +107,8 @@ export async function POST(req: Request) {
     });
     if (res.stop_reason === "refusal" || !res.parsed_output)
       return Response.json({ error: "Kunde inte tolka annonsen." }, { status: 422 });
-    return Response.json({ ...res.parsed_output, source, adText: text } satisfies ExtractResult);
+    const { adStart, adEnd, ...fields } = res.parsed_output;
+    return Response.json({ ...fields, source, adText: cleanAd(text, adStart, adEnd) } satisfies ExtractResult);
   } catch (err) {
     return aiError(err);
   }
